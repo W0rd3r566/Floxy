@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Floxy</string>
+    <style name="Theme.Floxy" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

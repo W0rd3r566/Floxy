@@ -1,0 +1,51 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          curl --fail --location --silent --show-error \
+            https://dl.google.com/android/cli/latest/linux_x86_64/android-cli \
+            -o "$RUNNER_TEMP/android-cli"
+          chmod +x "$RUNNER_TEMP/android-cli"
+          set +o pipefail
+          yes | "$RUNNER_TEMP/android-cli" --no-metrics --sdk="$ANDROID_HOME" sdk install \
+            'platforms;android-37.2' 'build-tools;36.0.0'
+      - name: Build and verify
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Floxy-debug-APKs
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/test-tunnel.sh
