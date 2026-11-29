@@ -21,9 +21,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,7 +47,9 @@ import kotlin.math.roundToInt
 internal fun AppearanceSettings(prefs: FloxyPreferences, model: FloxyViewModel) {
     var editingColor by rememberSaveable { mutableStateOf(false) }
     var demoConnected by rememberSaveable { mutableStateOf(false) }
-    var buttonSize by rememberSaveable(prefs.buttonSize) { mutableFloatStateOf(prefs.buttonSize.toFloat()) }
+    val buttonSize = key(prefs.buttonSize) {
+        rememberSliderState(prefs.buttonSize.toFloat(), trackRange = 112f..168f)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsSection("Готовые стили") {
@@ -103,7 +106,7 @@ internal fun AppearanceSettings(prefs: FloxyPreferences, model: FloxyViewModel) 
                 ) {
                     Text("Предпросмотр", style = MaterialTheme.typography.labelLarge)
                     PowerButton(
-                        prefs.copy(buttonSize = buttonSize.roundToInt()),
+                        prefs.copy(buttonSize = buttonSize.value.roundToInt()),
                         if (demoConnected) VpnStatus.Connected("", "", null) else VpnStatus.Idle,
                         hasProfile = true, busy = false,
                     ) { demoConnected = !demoConnected }
@@ -116,12 +119,14 @@ internal fun AppearanceSettings(prefs: FloxyPreferences, model: FloxyViewModel) 
                     ConnectShape.PILL to "Капсула", ConnectShape.FLOWER to "Цветок",
                 ),
             ) { value -> model.change { connectShape(value) } }
-            Text("Размер · ${buttonSize.roundToInt()} dp", style = MaterialTheme.typography.labelLarge)
+            Text("Размер · ${buttonSize.value.roundToInt()} dp", style = MaterialTheme.typography.labelLarge)
             Slider(
-                value = buttonSize,
-                onValueChange = { buttonSize = it },
-                valueRange = 112f..168f,
-                onValueChangeFinished = { model.change { buttonSize(buttonSize.roundToInt()) } },
+                state = buttonSize,
+                onValueChange = { buttonSize.value = it },
+                onValueChangeFinished = {
+                    val size = buttonSize.value.roundToInt()
+                    model.change { buttonSize(size) }
+                },
             )
             Toggle("Контур вокруг кнопки", prefs.buttonOutline) { value -> model.change { buttonOutline(value) } }
         }
@@ -150,12 +155,12 @@ private fun CustomAccentDialog(initial: Int, dismiss: () -> Unit, save: (Int) ->
     val initialHsv = FloatArray(3).apply {
         android.graphics.Color.colorToHSV(initial or 0xff000000.toInt(), this)
     }
-    var hue by rememberSaveable { mutableFloatStateOf(initialHsv[0]) }
-    var saturation by rememberSaveable { mutableFloatStateOf(initialHsv[1]) }
-    var brightness by rememberSaveable { mutableFloatStateOf(initialHsv[2]) }
+    val hue = rememberSliderState(initialHsv[0], trackRange = 0f..359.9f)
+    val saturation = rememberSliderState(initialHsv[1])
+    val brightness = rememberSliderState(initialHsv[2])
 
     fun updateHex() {
-        input = (Color.hsv(hue, saturation, brightness).toArgb() and 0xffffff).hex()
+        input = (Color.hsv(hue.value, saturation.value, brightness.value).toArgb() and 0xffffff).hex()
     }
 
     AlertDialog(
@@ -168,11 +173,20 @@ private fun CustomAccentDialog(initial: Int, dismiss: () -> Unit, save: (Int) ->
                     Text("#${rgb.hex()}", style = MaterialTheme.typography.titleMedium)
                 }
                 Text("Оттенок", style = MaterialTheme.typography.labelLarge)
-                Slider(hue, { hue = it; updateHex() }, valueRange = 0f..359.9f)
+                Slider(hue, {
+                    hue.value = it
+                    updateHex()
+                })
                 Text("Насыщенность", style = MaterialTheme.typography.labelLarge)
-                Slider(saturation, { saturation = it; updateHex() })
+                Slider(saturation, {
+                    saturation.value = it
+                    updateHex()
+                })
                 Text("Яркость", style = MaterialTheme.typography.labelLarge)
-                Slider(brightness, { brightness = it; updateHex() })
+                Slider(brightness, {
+                    brightness.value = it
+                    updateHex()
+                })
                 OutlinedTextField(
                     value = input,
                     onValueChange = { text ->
@@ -182,9 +196,9 @@ private fun CustomAccentDialog(initial: Int, dismiss: () -> Unit, save: (Int) ->
                             if (color != null) {
                                 val hsv = FloatArray(3)
                                 android.graphics.Color.colorToHSV(color or 0xff000000.toInt(), hsv)
-                                hue = hsv[0]
-                                saturation = hsv[1]
-                                brightness = hsv[2]
+                                hue.value = hsv[0]
+                                saturation.value = hsv[1]
+                                brightness.value = hsv[2]
                             }
                         }
                     },
