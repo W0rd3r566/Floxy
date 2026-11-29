@@ -43,7 +43,7 @@ jobs:
           trap 'rm -f "$FLOXY_RELEASE_KEYSTORE"' EXIT
           printf '%s' "$FLOXY_KEYSTORE_B64" | base64 --decode > "$FLOXY_RELEASE_KEYSTORE"
           unset FLOXY_KEYSTORE_B64
-          ./gradlew --no-daemon :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
+          ./gradlew --no-daemon :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
       - name: Verify signatures and publish
         env:
           GH_TOKEN: ${{ github.token }}
