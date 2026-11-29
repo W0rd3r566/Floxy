@@ -1,9 +1,10 @@
 package dev.floxy.ui
 
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -26,15 +27,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,13 +62,25 @@ import dev.floxy.R
 import dev.floxy.core.Traffic
 import dev.floxy.data.ConnectShape
 import dev.floxy.data.FloxyPreferences
+import dev.floxy.data.HomePanel
 import dev.floxy.data.Profile
+import dev.floxy.profiles.protocolLabel
 import dev.floxy.vpn.VpnStatus
 
-private enum class Page(val label: String, val icon: Icon) {
-    HOME("Главная", Icon.POWER),
-    SERVERS("Серверы", Icon.SERVERS),
-    SETTINGS("Настройки", Icon.SETTINGS),
+private enum class Page {
+    HOME, SERVERS, SETTINGS;
+
+    val label get() = when (this) {
+        HOME -> "Главная"
+        SERVERS -> "Серверы"
+        SETTINGS -> "Настройки"
+    }
+
+    val icon get() = when (this) {
+        HOME -> Icon.POWER
+        SERVERS -> Icon.SERVERS
+        SETTINGS -> Icon.SETTINGS
+    }
 }
 
 @Composable
@@ -90,14 +106,15 @@ internal fun FloxyScreen(
     var importing by rememberSaveable { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
 
+    BackHandler(page != Page.HOME && !importing) { page = Page.HOME }
     LaunchedEffect(model) { model.messages.collect { snack.showSnackbar(it) } }
     FloxyTheme(prefs) {
         Scaffold(
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     for (destination in Page.entries) {
-                        NavigationBarItem(
+                        ShortNavigationBarItem(
                             selected = page == destination,
                             onClick = { page = destination },
                             icon = { Glyph(destination.icon) },
@@ -111,7 +128,9 @@ internal fun FloxyScreen(
                 Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
                     when (page) {
                         Page.HOME -> Home(
-                            prefs, vpn, selected, working || latency.values.any { it == Latency.Measuring },
+                            prefs, vpn, selected, profiles.filter { it.id in prefs.pinnedProfiles },
+                            working || latency.values.any { it == Latency.Measuring },
+                            onSelect = { id -> model.change { select(id) } },
                             onServers = { page = Page.SERVERS },
                             onPower = {
                                 when (vpn) {
@@ -125,7 +144,7 @@ internal fun FloxyScreen(
                             },
                         )
                         Page.SERVERS -> Servers(
-                            profiles, subscriptions, selected?.id, vpn, latency, canMeasure, working,
+                            profiles, subscriptions, selected?.id, prefs.pinnedProfiles, vpn, latency, canMeasure, working,
                             model, onImport = { importing = true },
                         )
                         Page.SETTINGS -> Settings(prefs, vpn, apps, model)
@@ -157,7 +176,9 @@ private fun Home(
     prefs: FloxyPreferences,
     vpn: VpnStatus,
     selected: Profile?,
+    pinned: List<Profile>,
     busy: Boolean,
+    onSelect: (String) -> Unit,
     onServers: () -> Unit,
     onPower: () -> Unit,
 ) {
@@ -174,15 +195,15 @@ private fun Home(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
                 Image(
                     painterResource(R.drawable.floxy_logo), null,
-                    Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)),
+                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)),
                 )
                 Spacer(Modifier.width(12.dp))
-                Text("Floxy", style = MaterialTheme.typography.headlineSmall)
+                Text("Floxy", style = MaterialTheme.typography.headlineLarge)
             }
         }
         item {
             val heroColor by animateColorAsState(
-                if (active) colors.primaryContainer else colors.surfaceContainerLow,
+                if (active) colors.primaryContainer else colors.surfaceContainer,
                 label = "panelColor",
             )
             Surface(
@@ -196,17 +217,16 @@ private fun Home(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = if (compact) 14.dp else 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        when (vpn) {
-                            is VpnStatus.Connected -> "VPN подключён"
-                            is VpnStatus.Connecting -> "Подключение…"
-                            VpnStatus.Disconnecting -> "Отключение…"
-                            is VpnStatus.Failed -> "Ошибка подключения"
-                            VpnStatus.Idle -> "VPN отключён"
-                        },
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
+                    val statusLabel = when (vpn) {
+                        is VpnStatus.Connected -> "VPN подключён"
+                        is VpnStatus.Connecting -> "Подключение…"
+                        VpnStatus.Disconnecting -> "Отключение…"
+                        is VpnStatus.Failed -> "Ошибка подключения"
+                        VpnStatus.Idle -> "VPN отключён"
+                    }
+                    AnimatedContent(statusLabel, label = "vpnStatus") { status ->
+                        Text(status, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium)
+                    }
                     Spacer(Modifier.height(5.dp))
                     val detail = when (vpn) {
                         is VpnStatus.Connected -> vpn.name
@@ -216,38 +236,60 @@ private fun Home(
                     Text(detail, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                         maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
-                    PowerButton(prefs.connectShape, compact, vpn, selected != null, busy, onPower)
+                    PowerButton(prefs, vpn, selected != null, busy, onPower)
                 }
             }
         }
-        if (prefs.showTraffic && prefs.trafficFirst) trafficSection(connected?.traffic)
-        if (prefs.showServer) item(key = "server") {
-            Surface(
-                onClick = onServers,
-                modifier = Modifier.fillMaxWidth(),
-                color = colors.surfaceContainer,
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Row(
-                    Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(shape = CircleShape, color = colors.secondaryContainer) {
-                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Glyph(Icon.SERVERS, 21.dp) }
+        for (panel in prefs.homePanels.filter(prefs::shows)) {
+            when (panel) {
+                HomePanel.TRAFFIC -> trafficSection(connected?.traffic)
+                HomePanel.SERVER -> item(key = panel.name) {
+                    ProfileTile(selected, "Выбранный сервер", onServers)
+                }
+                HomePanel.PINNED -> if (pinned.isNotEmpty()) {
+                    item(key = panel.name) {
+                        Text(panel.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp))
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("Выбранный сервер", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        Text(
-                            selected?.name ?: "Добавить профиль",
-                            style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                    for (profile in pinned) {
+                        item(key = "pinned-${profile.id}") {
+                            ProfileTile(profile, protocolLabel(profile.protocol), { onSelect(profile.id) }, profile.id == selected?.id)
+                        }
                     }
-                    Glyph(Icon.RIGHT, 18.dp)
                 }
             }
         }
-        if (prefs.showTraffic && !prefs.trafficFirst) trafficSection(connected?.traffic)
+    }
+}
+
+@Composable
+private fun ProfileTile(profile: Profile?, label: String, onClick: () -> Unit, selected: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        color = if (selected) colors.secondaryContainer else colors.surfaceContainerLow,
+        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(shape = CircleShape, color = colors.primaryContainer) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Glyph(Icon.SERVERS, 21.dp) }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text(
+                    profile?.name ?: "Добавить профиль",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selected) Glyph(Icon.CHECK, 18.dp) else Glyph(Icon.RIGHT, 18.dp)
+        }
     }
 }
 
@@ -266,28 +308,25 @@ private fun LazyListScope.trafficSection(traffic: Traffic?) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PowerButton(
-    shape: ConnectShape, compact: Boolean, status: VpnStatus, hasProfile: Boolean, busy: Boolean, onClick: () -> Unit,
+internal fun PowerButton(
+    prefs: FloxyPreferences, status: VpnStatus, hasProfile: Boolean, busy: Boolean, onClick: () -> Unit,
 ) {
     val active = status is VpnStatus.Connected
     val connecting = status is VpnStatus.Connecting
     val stopping = status == VpnStatus.Disconnecting
+    val shape = prefs.connectShape
     val wide = shape == ConnectShape.PILL
-    val width = when {
-        wide && compact -> 172.dp
-        wide -> 204.dp
-        compact -> 112.dp
-        else -> 132.dp
-    }
-    val size by animateDpAsState(width, spring(), label = "buttonWidth")
+    val size by animateDpAsState((prefs.buttonSize + if (wide) 60 else 0).dp, label = "buttonWidth")
+    val height by animateDpAsState((if (wide) 58 + (prefs.buttonSize - 112) / 3 else prefs.buttonSize).dp,
+        label = "buttonHeight")
     val corner by animateDpAsState(
-        when (shape) {
-            ConnectShape.SQUIRCLE -> if (active) 46.dp else 37.dp
-            else -> 72.dp
-        }, spring(), label = "buttonShape",
+        (prefs.buttonSize * if (shape == ConnectShape.SQUIRCLE) (if (active) 0.34f else 0.24f) else 0.5f).dp,
+        label = "buttonShape",
     )
-    val radius = RoundedCornerShape(corner)
+    val buttonShape = if (shape == ConnectShape.FLOWER) MaterialShapes.Cookie9Sided.toShape()
+        else RoundedCornerShape(corner)
     val colors = MaterialTheme.colorScheme
     val label = when {
         active -> "Отключить"
@@ -297,20 +336,24 @@ private fun PowerButton(
         else -> "Добавить"
     }
 
-    Surface(shape = radius, color = Color.Transparent, border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f))) {
-        Box(Modifier.padding(7.dp)) {
+    Surface(
+        shape = buttonShape,
+        color = Color.Transparent,
+        border = if (prefs.buttonOutline) BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)) else null,
+    ) {
+        Box(Modifier.padding(if (prefs.buttonOutline) 7.dp else 0.dp)) {
             Button(
                 onClick = onClick,
                 enabled = !stopping && (!busy || connecting || active),
-                modifier = Modifier.width(size).heightIn(min = if (wide) (if (compact) 58.dp else 70.dp) else size),
-                shape = radius,
+                modifier = Modifier.width(size).heightIn(min = height),
+                shape = buttonShape,
                 contentPadding = PaddingValues(11.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
             ) {
                 val icon: @Composable () -> Unit = {
-                    if (connecting || stopping) CircularProgressIndicator(
-                        Modifier.size(28.dp), strokeWidth = 2.5.dp, color = colors.onPrimary,
-                    ) else Glyph(if (!hasProfile && !active) Icon.PLUS else Icon.POWER, if (wide) 25.dp else 34.dp)
+                    if (connecting || stopping) CircularWavyProgressIndicator(
+                        Modifier.size(26.dp), color = if (stopping) colors.primary else colors.onPrimary,
+                    ) else Glyph(if (!hasProfile && !active) Icon.PLUS else Icon.POWER, if (wide) 25.dp else 31.dp)
                 }
                 if (wide) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

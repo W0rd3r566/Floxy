@@ -51,7 +51,7 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb logcat -c
 adb shell am instrument -w -e class dev.floxy.vpn.TunnelSmokeTest \
     dev.floxy.android.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$work/runner.log"
-if ! grep -Fq 'OK (2 tests)' "$work/runner.log"; then
+if ! grep -Fq 'OK (3 tests)' "$work/runner.log"; then
     adb logcat -d -s 'AndroidRuntime:E' 'TestRunner:I' 'FloxySmoke:I'
     cat "$work/http.log" "$work/xray.log"
     exit 1

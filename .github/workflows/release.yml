@@ -1,6 +1,9 @@
 name: Publish Floxy
 
 on:
+  push:
+    branches: [main]
+    paths: [version.properties]
   workflow_dispatch:
 
 permissions:

@@ -28,7 +28,7 @@ fi
 bundle=$(mktemp -d)
 trap 'rm -rf "$bundle"' EXIT
 assets=()
-for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
     file="app/build/outputs/apk/release/app-$abi-release.apk"
     certificate=$("$apksigner" verify --print-certs "$file" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
     [[ "$certificate" == "$cert" ]]

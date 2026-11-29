@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-internal enum class Icon { POWER, SERVERS, SETTINGS, PLUS, MORE, RIGHT, DOWN, UP, QR, CAMERA }
+internal enum class Icon { POWER, SERVERS, SETTINGS, PLUS, MORE, LEFT, RIGHT, DOWN, UP, QR, CAMERA, CHECK, STAR, PALETTE, ROUTE, REFRESH }
 
 @Composable
 internal fun Glyph(icon: Icon, size: Dp = 24.dp, color: Color = LocalContentColor.current) {
@@ -50,9 +50,49 @@ internal fun Glyph(icon: Icon, size: Dp = 24.dp, color: Color = LocalContentColo
                     line(5f, 12f, 19f, 12f)
                 }
                 Icon.MORE -> for (y in listOf(5f, 12f, 19f)) drawCircle(color, 1.5f, Offset(12f, y))
-                Icon.RIGHT -> {
-                    line(9f, 6f, 15f, 12f)
-                    line(15f, 12f, 9f, 18f)
+                Icon.LEFT, Icon.RIGHT -> {
+                    val center = if (icon == Icon.RIGHT) 15f else 9f
+                    val outer = 24f - center
+                    line(outer, 6f, center, 12f)
+                    line(center, 12f, outer, 18f)
+                }
+                Icon.CHECK -> {
+                    line(5f, 12f, 10f, 17f)
+                    line(10f, 17f, 19f, 7f)
+                }
+                Icon.STAR -> {
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(12f, 2.5f)
+                        lineTo(15f, 9f)
+                        lineTo(22f, 10f)
+                        lineTo(17f, 15f)
+                        lineTo(18f, 22f)
+                        lineTo(12f, 18.5f)
+                        lineTo(6f, 22f)
+                        lineTo(7f, 15f)
+                        lineTo(2f, 10f)
+                        lineTo(9f, 9f)
+                        close()
+                    }
+                    drawPath(path, color, style = stroke)
+                }
+                Icon.PALETTE -> {
+                    drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
+                    for ((x, y) in listOf(8f to 9f, 15f to 7f, 16f to 15f)) drawCircle(color, 1.5f, Offset(x, y))
+                }
+                Icon.ROUTE -> {
+                    drawCircle(color, 2f, Offset(6f, 6f), style = stroke)
+                    drawCircle(color, 2f, Offset(18f, 6f), style = stroke)
+                    drawCircle(color, 2f, Offset(12f, 18f), style = stroke)
+                    line(6f, 10f, 6f, 12f)
+                    line(18f, 10f, 18f, 12f)
+                    line(6f, 12f, 18f, 12f)
+                    line(12f, 12f, 12f, 16f)
+                }
+                Icon.REFRESH -> {
+                    drawArc(color, 0f, 308f, false, Offset(4f, 4f), Size(16f, 16f), style = stroke)
+                    line(20f, 3f, 20f, 9f)
+                    line(20f, 9f, 14f, 9f)
                 }
                 Icon.UP, Icon.DOWN -> {
                     val y = if (icon == Icon.UP) 5f else 19f

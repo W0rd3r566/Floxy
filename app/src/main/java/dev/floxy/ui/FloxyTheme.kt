@@ -100,17 +100,33 @@ internal fun FloxyTheme(prefs: FloxyPreferences, content: @Composable () -> Unit
             onSecondaryContainer = Color(0xff34294b),
         )
     }
-    val accentColors = if (prefs.accent == Accent.CUSTOM) {
-        val seed = accentColor(prefs.customAccent)
-        val primary = lerp(seed, if (dark) Color.White else Color.Black, if (dark) 0.42f else 0.28f)
-        val container = lerp(seed, if (dark) Color.Black else Color.White, if (dark) 0.65f else 0.78f)
+    val dynamic = prefs.accent == Accent.DYNAMIC && Build.VERSION.SDK_INT >= 31
+    val accentColors = if (!dynamic) {
+        val custom = prefs.accent == Accent.CUSTOM
+        val seed = if (custom) accentColor(prefs.customAccent) else Color(palette.ink)
+        val primary = if (custom) {
+            lerp(seed, if (dark) Color.White else Color.Black, if (dark) 0.50f else 0.35f)
+        } else baseColors.primary
+        val container = if (custom) {
+            lerp(seed, if (dark) Color.Black else Color.White, if (dark) 0.65f else 0.78f)
+        } else baseColors.primaryContainer
+        val neutral = if (dark) Color(0xff151419) else Color(0xfffffcff)
+        val neutralHigh = if (dark) Color(0xff2b2a30) else Color(0xfff1edf3)
+        val secondary = lerp(neutralHigh, seed, if (dark) 0.24f else 0.18f)
         baseColors.copy(
             primary = primary,
             onPrimary = readableOn(primary),
             primaryContainer = container,
             onPrimaryContainer = readableOn(container),
-            secondaryContainer = container,
-            onSecondaryContainer = readableOn(container),
+            background = lerp(neutral, seed, 0.035f),
+            surface = lerp(neutral, seed, 0.035f),
+            surfaceContainerLow = lerp(neutral, neutralHigh, 0.4f).let { lerp(it, seed, 0.07f) },
+            surfaceContainer = lerp(neutral, neutralHigh, 0.7f).let { lerp(it, seed, 0.10f) },
+            surfaceContainerHigh = lerp(neutralHigh, seed, 0.13f),
+            secondary = primary,
+            onSecondary = readableOn(primary),
+            secondaryContainer = secondary,
+            onSecondaryContainer = readableOn(secondary),
         )
     } else {
         baseColors

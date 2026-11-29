@@ -13,6 +13,7 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.floxy.FloxyApp
 import dev.floxy.MainActivity
@@ -70,9 +71,11 @@ class FloxyVpnService : VpnService() {
     private fun connect(id: String) {
         updateStatus(VpnStatus.Connecting(id))
         try {
-            notifications.createNotificationChannel(
-                NotificationChannel(CHANNEL, "VPN-подключение", NotificationManager.IMPORTANCE_LOW),
-            )
+            if (Build.VERSION.SDK_INT >= 26) {
+                notifications.createNotificationChannel(
+                    NotificationChannel(CHANNEL, "VPN-подключение", NotificationManager.IMPORTANCE_LOW),
+                )
+            }
             val notice = notification("Подключение…")
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIFICATION, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -208,15 +211,16 @@ class FloxyVpnService : VpnService() {
             this, 1, Intent(this, FloxyVpnService::class.java).setAction(DISCONNECT),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, CHANNEL)
+        return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Floxy")
             .setContentText(message)
             .setContentIntent(open)
-            .setCategory(Notification.CATEGORY_SERVICE)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(Notification.Action.Builder(null, "Отключить", stop).build())
+            .addAction(R.drawable.ic_notification, "Отключить", stop)
             .build()
     }
 

@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,7 @@ internal fun Servers(
     profiles: List<Profile>,
     subscriptions: List<Subscription>,
     selectedId: String?,
+    pinned: Set<String>,
     vpn: VpnStatus,
     latency: Map<String, Latency>,
     canMeasure: Boolean,
@@ -60,7 +63,16 @@ internal fun Servers(
     onImport: () -> Unit,
 ) {
     val activeId = (vpn as? VpnStatus.Connected)?.profileId
-    val bySubscription = remember(profiles) { profiles.groupBy { it.subscriptionId } }
+    var query by rememberSaveable { mutableStateOf("") }
+    var onlyPinned by rememberSaveable { mutableStateOf(false) }
+    val visible = remember(profiles, pinned, query, onlyPinned) {
+        profiles.filter {
+            (!onlyPinned || it.id in pinned) &&
+                (it.name.contains(query, true) || protocolLabel(it.protocol).contains(query, true))
+        }
+    }
+    val bySubscription = remember(visible) { visible.groupBy { it.subscriptionId } }
+    val filtered = query.isNotBlank() || onlyPinned
     val measuring = latency.values.any { it == Latency.Measuring }
     var removeSubscription by remember { mutableStateOf<Subscription?>(null) }
 
@@ -90,7 +102,22 @@ internal fun Servers(
                 }
             }
         }
-        if (!canMeasure && profiles.isNotEmpty()) item {
+        if (profiles.isNotEmpty() || filtered) item {
+            Column {
+                OutlinedTextField(
+                    query, { query = it }, label = { Text("Поиск по имени или протоколу") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                )
+                FilterChip(
+                    selected = onlyPinned, onClick = { onlyPinned = !onlyPinned },
+                    label = { Text("Избранное") }, leadingIcon = { Glyph(Icon.STAR, 16.dp) },
+                )
+            }
+        }
+        if (filtered && visible.isEmpty()) item {
+            Text("Подходящих серверов нет", style = MaterialTheme.typography.bodyMedium)
+        }
+        if (!canMeasure && visible.isNotEmpty()) item {
             Text(
                 "Замер задержки доступен при отключённом VPN.",
                 style = MaterialTheme.typography.bodySmall,
@@ -99,24 +126,31 @@ internal fun Servers(
         }
 
         fun select(profile: Profile) = model.change { select(profile.id) }
+        fun pin(profile: Profile) = model.change { togglePinned(profile.id) }
         val manual = bySubscription[null].orEmpty()
         items(manual, key = Profile::id) { profile ->
             ServerRow(profile, selectedId, activeId, latency[profile.id], canMeasure && !measuring, working,
+                pinned = profile.id in pinned,
+                onPin = { pin(profile) },
                 onSelect = { select(profile) },
                 onMeasure = { model.measure(profile) },
                 onRemove = { model.forget(profile) },
             )
         }
         for (subscription in subscriptions) {
+            val group = bySubscription[subscription.id].orEmpty()
+            if (filtered && group.isEmpty()) continue
             item("subscription-${subscription.id}") {
-                val count = bySubscription[subscription.id].orEmpty().size
+                val count = group.size
                 SubscriptionRow(subscription, count, working,
                     refresh = { model.refresh(subscription) },
                     remove = { removeSubscription = subscription },
                 )
             }
-            items(bySubscription[subscription.id].orEmpty(), key = Profile::id) { profile ->
+            items(group, key = Profile::id) { profile ->
                 ServerRow(profile, selectedId, activeId, latency[profile.id], canMeasure && !measuring, working,
+                    pinned = profile.id in pinned,
+                    onPin = { pin(profile) },
                     onSelect = { select(profile) },
                     onMeasure = { model.measure(profile) },
                     onRemove = null,
@@ -149,6 +183,8 @@ private fun ServerRow(
     latency: Latency?,
     canMeasure: Boolean,
     working: Boolean,
+    pinned: Boolean,
+    onPin: () -> Unit,
     onSelect: () -> Unit,
     onMeasure: () -> Unit,
     onRemove: (() -> Unit)?,
@@ -184,12 +220,20 @@ private fun ServerRow(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            if (pinned) Glyph(Icon.STAR, 18.dp)
             Box {
                 IconButton(
                     onClick = { expanded = true },
                     modifier = Modifier.semantics { contentDescription = "Действия профиля" },
                 ) { Glyph(Icon.MORE) }
                 DropdownMenu(expanded, { expanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (pinned) "Убрать из избранного" else "В избранное") },
+                        onClick = {
+                            expanded = false
+                            onPin()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("Проверить задержку") },
                         onClick = { expanded = false; onMeasure() },

@@ -4,13 +4,17 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Base64
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.floxy.FloxyApp
 import dev.floxy.MainActivity
+import dev.floxy.data.Accent
+import dev.floxy.data.AppearancePreset
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -23,6 +27,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TunnelSmokeTest {
+    @Test
+    fun opensAppearanceSettingsAndSavesAStyle() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as FloxyApp
+        val activity = instrumentation.startActivitySync(
+            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        try {
+            clickText("Настройки")
+            clickText("Оформление")
+            clickText("Океан")
+            val saved = withTimeoutOrNull(10_000) {
+                app.preferences.values.first { it.accent == Accent.BLUE }
+            }
+            assertEquals(AppearancePreset.OCEAN.button, saved?.connectShape)
+        } finally {
+            app.preferences.appearance(AppearancePreset.FLOXY)
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test
     fun importsTheSixSupportedProtocolFamilies() = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as FloxyApp
@@ -110,5 +135,30 @@ class TunnelSmokeTest {
         } catch (_: IOException) {
             null
         }
+    }
+
+    private suspend fun clickText(label: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val clicked = withTimeoutOrNull(10_000) {
+            var done = false
+            while (!done) {
+                var node = findText(automation.rootInActiveWindow, label)
+                while (node != null && !node.isClickable) node = node.parent
+                done = node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                if (!done) delay(100)
+            }
+            true
+        }
+        assertTrue("Could not open $label", clicked == true)
+    }
+
+    private fun findText(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.text?.lineSequence()?.any { it == label } == true) return node
+        for (index in 0 until node.childCount) {
+            val result = findText(node.getChild(index), label)
+            if (result != null) return result
+        }
+        return null
     }
 }

@@ -3,12 +3,12 @@ package dev.floxy.profiles
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.util.Base64
+import kotlin.io.encoding.Base64
 import org.json.JSONObject
 
 internal fun decodeBase64Text(value: String): String? = runCatching {
     val normalized = value.filterNot(Char::isWhitespace).replace('-', '+').replace('_', '/')
-    Base64.getDecoder().decode(normalized).toString(Charsets.UTF_8)
+    Base64.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(normalized).toString(Charsets.UTF_8)
 }.getOrNull()
 
 internal fun decodeUrlPart(value: String): String =
@@ -21,8 +21,8 @@ internal fun normalizeSocksLink(link: String): String = runCatching {
     val username = decodeUrlPart(userInfo.substring(0, separator))
     val password = decodeUrlPart(userInfo.substring(separator + 1))
     if (':' in username) return link
-    val credentials = Base64.getUrlEncoder().withoutPadding()
-        .encodeToString("$username:$password".toByteArray(Charsets.UTF_8))
+    val credentials = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+        .encode("$username:$password".toByteArray(Charsets.UTF_8))
     "socks://$credentials@" + link.substringAfter("://").substring(userInfo.length + 1)
 }.getOrDefault(link)
 

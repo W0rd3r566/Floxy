@@ -73,7 +73,7 @@ android {
 
     defaultConfig {
         applicationId = "dev.floxy.android"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 37
         versionCode = providers.gradleProperty("floxy.testVersionCode").orNull?.toInt()
             ?: appVersion.getProperty("versionCode").toInt()
@@ -99,7 +99,7 @@ android {
             isEnable = true
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-            isUniversalApk = false
+            isUniversalApk = true
         }
     }
 
