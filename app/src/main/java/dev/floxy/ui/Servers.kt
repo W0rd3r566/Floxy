@@ -3,6 +3,7 @@ package dev.floxy.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -243,6 +244,7 @@ internal fun ImportDialog(
     submit: (String) -> Unit,
     chooseQr: () -> Unit,
     takeQr: () -> Unit,
+    chooseProfile: () -> Unit,
 ) {
     var value by remember { mutableStateOf("") }
     AlertDialog(
@@ -261,7 +263,7 @@ internal fun ImportDialog(
                     enabled = !working,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(chooseQr, enabled = !working) {
                         Glyph(Icon.QR, 18.dp)
                         Text("Фото", Modifier.padding(start = 4.dp))
@@ -270,6 +272,7 @@ internal fun ImportDialog(
                         Glyph(Icon.CAMERA, 18.dp)
                         Text("Камера", Modifier.padding(start = 4.dp))
                     }
+                    TextButton(chooseProfile, enabled = !working) { Text("Файл") }
                 }
             }
         },

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.floxy.core.EngineBusy
@@ -11,8 +12,12 @@ import dev.floxy.data.FloxyPreferences
 import dev.floxy.data.PreferencesStore
 import dev.floxy.data.Profile
 import dev.floxy.data.Subscription
+import dev.floxy.profiles.EncryptedHappLink
 import dev.floxy.profiles.UnsupportedProfile
+import dev.floxy.profiles.readProfileText
 import dev.floxy.profiles.readQr
+import dev.floxy.updates.ReleaseCheck
+import dev.floxy.updates.latestRelease
 import dev.floxy.vpn.FloxyVpnService
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -55,9 +60,32 @@ internal class FloxyViewModel(application: Application) : AndroidViewModel(appli
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
+    private val _release = MutableStateFlow<ReleaseCheck>(ReleaseCheck.Idle)
+    val release = _release.asStateFlow()
+
+    fun checkForUpdate() {
+        if (_release.value == ReleaseCheck.Checking) return
+        _release.value = ReleaseCheck.Checking
+        viewModelScope.launch {
+            _release.value = try {
+                latestRelease(Build.SUPPORTED_ABIS.toList())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                ReleaseCheck.Error
+            }
+        }
+    }
+
     fun message(value: String) { _messages.trySend(value) }
 
     fun importLink(value: String, finished: () -> Unit) = importProfile(finished) { value }
+
+    fun importFile(uri: Uri, finished: () -> Unit) = importProfile(finished) {
+        withContext(Dispatchers.IO) {
+            app.contentResolver.openInputStream(uri)?.use { it.readProfileText() } ?: throw IOException()
+        }
+    }
 
     fun importQr(uri: Uri, finished: () -> Unit, cleanup: () -> Unit = {}) {
         if (_working.value) {
@@ -150,6 +178,8 @@ internal class FloxyViewModel(application: Application) : AndroidViewModel(appli
                 throw error
             } catch (_: UnreadableQr) {
                 onError("На изображении не найден читаемый QR-код")
+            } catch (_: EncryptedHappLink) {
+                onError("Это зашифрованная ссылка Happ. Импортируй обычную HTTPS-подписку или ссылку на сервер.")
             } catch (_: UnsupportedProfile) {
                 onError("Не найдено поддерживаемых профилей. Проверь формат ссылки или подписки.")
             } catch (_: IOException) {

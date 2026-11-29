@@ -20,15 +20,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
       - name: Install Android SDK packages
-        shell: bash
-        run: |
-          curl --fail --location --silent --show-error \
-            https://dl.google.com/android/cli/latest/linux_x86_64/android-cli \
-            -o "$RUNNER_TEMP/android-cli"
-          chmod +x "$RUNNER_TEMP/android-cli"
-          set +o pipefail
-          yes | "$RUNNER_TEMP/android-cli" --no-metrics --sdk="$ANDROID_HOME" sdk install \
-            'platforms;android-37.2' 'build-tools;36.0.0'
+        run: bash scripts/install-android-sdk.sh
       - name: Build and verify
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v7

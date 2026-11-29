@@ -3,6 +3,7 @@ package dev.floxy.vpn
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.floxy.FloxyApp
 import dev.floxy.MainActivity
@@ -15,12 +16,39 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TunnelSmokeTest {
+    @Test
+    fun importsTheSixSupportedProtocolFamilies() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as FloxyApp
+        val vmess = Base64.encodeToString(
+            """{"v":"2","ps":"Fixture","add":"192.0.2.10","port":"443","id":"3c49675a-9bd0-4f09-8884-67bdde23af35","aid":"0","net":"tcp"}"""
+                .toByteArray(),
+            Base64.NO_WRAP,
+        )
+        val profiles = app.profiles.import(listOf(
+            "vless://3c49675a-9bd0-4f09-8884-67bdde23af35@192.0.2.10:443?encryption=none",
+            "vmess://$vmess",
+            "trojan://fixture@192.0.2.10:443?security=tls&sni=example.test",
+            "ss://YWVzLTI1Ni1nY206Zml4dHVyZQ@192.0.2.10:8388",
+            "socks5://fixture:password@192.0.2.10:1080",
+            "hy2://fixture@192.0.2.10:443?sni=example.test",
+        ).joinToString("\n"))
+        try {
+            assertEquals(
+                setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria"),
+                profiles.map { it.protocol }.toSet(),
+            )
+        } finally {
+            profiles.forEach { app.profiles.forget(it.id) }
+        }
+    }
+
     @Test
     fun vlessTransportsHttpAndReportsTraffic() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

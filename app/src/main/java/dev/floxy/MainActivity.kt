@@ -19,7 +19,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private val model by viewModels<FloxyViewModel>()
     private var pendingProfile: String? = null
-    private var qrImported: (() -> Unit)? = null
+    private var profileImported: (() -> Unit)? = null
     private val photoFile get() = File(cacheDir, "qr/scan.jpg")
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -35,14 +35,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private val chooseImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val onImported = qrImported
-        qrImported = null
+        val onImported = profileImported
+        profileImported = null
         if (uri != null) model.importQr(uri, { onImported?.invoke() })
     }
 
+    private val chooseProfile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val onImported = profileImported
+        profileImported = null
+        if (uri != null) model.importFile(uri) { onImported?.invoke() }
+    }
+
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val onImported = qrImported
-        qrImported = null
+        val onImported = profileImported
+        profileImported = null
         val file = photoFile
         if (taken && file.isFile) model.importQr(photoUri(file), { onImported?.invoke() }, { file.delete() })
         else file.delete()
@@ -58,10 +64,14 @@ class MainActivity : ComponentActivity() {
                 connect = ::requestVpn,
                 disconnect = { FloxyVpnService.requestDisconnect(this) },
                 chooseQr = { callback ->
-                    qrImported = callback
+                    profileImported = callback
                     chooseImage.launch("image/*")
                 },
                 takeQr = ::takeQrPhoto,
+                chooseProfile = { callback ->
+                    profileImported = callback
+                    chooseProfile.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                },
             )
         }
     }
@@ -105,10 +115,10 @@ class MainActivity : ComponentActivity() {
             val file = photoFile
             file.parentFile?.mkdirs()
             file.delete()
-            qrImported = callback
+            profileImported = callback
             takePhoto.launch(photoUri(file))
         } catch (_: Exception) {
-            qrImported = null
+            profileImported = null
             photoFile.delete()
             model.message("Камера недоступна. Можно выбрать изображение с QR-кодом.")
         }

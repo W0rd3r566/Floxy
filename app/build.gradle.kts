@@ -2,6 +2,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.zip.ZipFile
 
 plugins {
@@ -57,6 +58,15 @@ val prepareXray = tasks.register("prepareXray") {
     }
 }
 
+val appVersion = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val releaseKeystore = providers.environmentVariable("FLOXY_RELEASE_KEYSTORE").orNull
+val releasePassword = providers.environmentVariable("FLOXY_RELEASE_PASSWORD").orNull
+check((releaseKeystore == null) == (releasePassword == null)) {
+    "Set both FLOXY_RELEASE_KEYSTORE and FLOXY_RELEASE_PASSWORD to sign a release."
+}
+
 android {
     namespace = "dev.floxy"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -65,10 +75,24 @@ android {
         applicationId = "dev.floxy.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("floxy.testVersionCode").orNull?.toInt()
+            ?: appVersion.getProperty("versionCode").toInt()
+        versionName = appVersion.getProperty("versionName")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    if (releaseKeystore != null) {
+        val stableKey = signingConfigs.create("floxyRelease") {
+            storeFile = file(releaseKeystore)
+            storeType = "PKCS12"
+            storePassword = releasePassword
+            keyAlias = "floxy"
+            keyPassword = releasePassword
+        }
+        buildTypes.getByName("release").signingConfig = stableKey
+    }
+
+    buildTypes.getByName("debug").applicationIdSuffix = ".debug"
 
     splits {
         abi {
@@ -84,7 +108,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {

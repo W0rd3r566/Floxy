@@ -15,6 +15,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,7 +29,7 @@ import dev.floxy.data.ThemeMode
 private data class Colors(val ink: Long, val bright: Long, val tint: Long, val dusk: Long, val onDusk: Long)
 
 private fun Accent.colors() = when (this) {
-    Accent.DYNAMIC, Accent.VIOLET -> Colors(0xff5136a1, 0xffd0bcff, 0xffe9ddff, 0xff402779, 0xffe9ddff)
+    Accent.DYNAMIC, Accent.VIOLET, Accent.CUSTOM -> Colors(0xff5136a1, 0xffd0bcff, 0xffe9ddff, 0xff402779, 0xffe9ddff)
     Accent.BLUE -> Colors(0xff1550a0, 0xffafc8ff, 0xffd8e3ff, 0xff153d77, 0xffd8e3ff)
     Accent.TEAL -> Colors(0xff006a60, 0xff77dbcb, 0xffa3f3e3, 0xff005149, 0xffa3f3e3)
     Accent.ROSE -> Colors(0xff9a3562, 0xfffdb0d0, 0xffffd8e8, 0xff762349, 0xffffd8e8)
@@ -36,13 +38,18 @@ private fun Accent.colors() = when (this) {
 
 internal fun Accent.swatch(): Color = Color(colors().ink)
 
+internal fun accentColor(rgb: Int): Color = Color(0xff000000L or (rgb.toLong() and 0xffffffL))
+
+private fun readableOn(color: Color): Color =
+    if (color.luminance() > 0.179f) Color.Black else Color.White
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FloxyTheme(prefs: FloxyPreferences, content: @Composable () -> Unit) {
     val dark = when (prefs.theme) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
     val context = LocalContext.current
     val activity = context as? Activity
@@ -55,7 +62,7 @@ internal fun FloxyTheme(prefs: FloxyPreferences, content: @Composable () -> Unit
         }
     }
     val palette = prefs.accent.colors()
-    val colors = when {
+    val baseColors = when {
         prefs.accent == Accent.DYNAMIC && Build.VERSION.SDK_INT >= 31 ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> darkColorScheme(
@@ -93,6 +100,29 @@ internal fun FloxyTheme(prefs: FloxyPreferences, content: @Composable () -> Unit
             onSecondaryContainer = Color(0xff34294b),
         )
     }
+    val accentColors = if (prefs.accent == Accent.CUSTOM) {
+        val seed = accentColor(prefs.customAccent)
+        val primary = lerp(seed, if (dark) Color.White else Color.Black, if (dark) 0.42f else 0.28f)
+        val container = lerp(seed, if (dark) Color.Black else Color.White, if (dark) 0.65f else 0.78f)
+        baseColors.copy(
+            primary = primary,
+            onPrimary = readableOn(primary),
+            primaryContainer = container,
+            onPrimaryContainer = readableOn(container),
+            secondaryContainer = container,
+            onSecondaryContainer = readableOn(container),
+        )
+    } else {
+        baseColors
+    }
+    val colors = if (prefs.theme == ThemeMode.AMOLED) accentColors.copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceContainerLow = Color(0xff101014),
+        surfaceContainer = Color(0xff141418),
+        surfaceContainerHigh = Color(0xff1b1b20),
+    ) else accentColors
+
     val (small, medium, large) = when (prefs.corners) {
         Corners.SOFT -> Triple(12, 20, 32)
         Corners.ROUND -> Triple(20, 28, 40)

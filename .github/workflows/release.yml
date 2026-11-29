@@ -1,0 +1,51 @@
+name: Publish Floxy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: floxy-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Install Android SDK packages
+        run: bash scripts/install-android-sdk.sh
+      - name: Build signed APKs
+        shell: bash
+        env:
+          FLOXY_KEYSTORE_B64: ${{ secrets.FLOXY_KEYSTORE_B64 }}
+          FLOXY_RELEASE_PASSWORD: ${{ secrets.FLOXY_KEYSTORE_PASSWORD }}
+          FLOXY_EXPECTED_CERT: ${{ vars.FLOXY_CERT_SHA256 }}
+        run: |
+          if [[ -z "$FLOXY_KEYSTORE_B64" || -z "$FLOXY_RELEASE_PASSWORD" || -z "$FLOXY_EXPECTED_CERT" ]]; then
+            echo 'Run scripts/setup-release-signing.sh to configure Floxy signing.'
+            exit 1
+          fi
+          umask 077
+          export FLOXY_RELEASE_KEYSTORE="$RUNNER_TEMP/floxy-release.p12"
+          trap 'rm -f "$FLOXY_RELEASE_KEYSTORE"' EXIT
+          printf '%s' "$FLOXY_KEYSTORE_B64" | base64 --decode > "$FLOXY_RELEASE_KEYSTORE"
+          unset FLOXY_KEYSTORE_B64
+          ./gradlew --no-daemon :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
+      - name: Verify signatures and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLOXY_EXPECTED_CERT: ${{ vars.FLOXY_CERT_SHA256 }}
+        run: bash scripts/publish-release.sh

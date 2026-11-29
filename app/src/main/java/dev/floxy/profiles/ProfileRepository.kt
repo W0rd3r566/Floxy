@@ -1,12 +1,12 @@
 package dev.floxy.profiles
 
+import dev.floxy.BuildConfig
 import dev.floxy.core.XrayEngine
 import dev.floxy.core.XrayRequestFailed
 import dev.floxy.data.Profile
 import dev.floxy.data.ProfileStore
 import dev.floxy.data.SecretStore
 import dev.floxy.data.Subscription
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.Proxy
 import java.net.URI
@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 internal class ProfileRepository(
@@ -30,8 +31,8 @@ internal class ProfileRepository(
     private val subscriptionLock = Mutex()
 
     suspend fun import(input: String): List<Profile> = withContext(Dispatchers.IO) {
-        val source = input.trim()
-        if (source.isEmpty() || source.toByteArray().size > MAX_SOURCE_BYTES) throw UnsupportedProfile()
+        val source = unwrapProfileInput(input)
+        if (source.isEmpty() || source.toByteArray().size > MAX_PROFILE_SOURCE_BYTES) throw UnsupportedProfile()
         if (source.startsWith("https://", ignoreCase = true) && source.none(Char::isWhitespace)) {
             subscriptionLock.withLock {
                 val url = subscriptionUri(source)
@@ -86,12 +87,14 @@ internal class ProfileRepository(
 
     private suspend fun parse(source: String, subscriptionId: String?): List<Profile> {
         val outbounds = try {
-            xray.convert(source)
+            xray.convert(normalizeProfileSource(source))
         } catch (_: XrayRequestFailed) {
+            throw UnsupportedProfile()
+        } catch (_: JSONException) {
             throw UnsupportedProfile()
         }
         val profiles = buildList {
-            for (position in 0 until minOf(outbounds.length(), MAX_PROFILES)) {
+            for (position in 0 until minOf(outbounds.length(), MAX_IMPORTED_PROFILES)) {
                 val outbound = outbounds.getJSONObject(position)
                 val protocol = outbound.optString("protocol")
                 if (protocol !in PROTOCOLS) continue
@@ -123,25 +126,15 @@ internal class ProfileRepository(
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             connection.setRequestProperty("Accept", "text/plain, application/json, */*")
-            connection.setRequestProperty("User-Agent", "Floxy/0.1.0 (Android)")
+            connection.setRequestProperty("User-Agent", "Floxy/${BuildConfig.VERSION_NAME} (Android)")
             try {
                 val code = connection.responseCode
                 if (code in REDIRECT_CODES) {
                     val location = connection.getHeaderField("Location") ?: throw IOException()
                     url = subscriptionUri(url.resolve(location).toASCIIString())
                 } else {
-                    if (code !in 200..299 || connection.contentLengthLong > MAX_SOURCE_BYTES) throw IOException()
-                    return connection.inputStream.use { input ->
-                        val output = ByteArrayOutputStream()
-                        val buffer = ByteArray(16 * 1024)
-                        var count = input.read(buffer)
-                        while (count >= 0) {
-                            if (output.size() + count > MAX_SOURCE_BYTES) throw IOException()
-                            output.write(buffer, 0, count)
-                            count = input.read(buffer)
-                        }
-                        output.toString(Charsets.UTF_8.name())
-                    }
+                    if (code !in 200..299 || connection.contentLengthLong > MAX_PROFILE_SOURCE_BYTES) throw IOException()
+                    return connection.inputStream.use { it.readProfileText() }
                 }
             } finally {
                 connection.disconnect()
@@ -159,8 +152,6 @@ internal class ProfileRepository(
     }
 
     private companion object {
-        const val MAX_SOURCE_BYTES = 2 * 1024 * 1024
-        const val MAX_PROFILES = 500
         val REFRESH_INTERVAL = TimeUnit.HOURS.toMillis(6)
         val PROTOCOLS = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "hysteria")
         val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)

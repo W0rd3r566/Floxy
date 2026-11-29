@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -54,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.floxy.FloxyViewModel
 import dev.floxy.Latency
 import dev.floxy.R
+import dev.floxy.core.Traffic
 import dev.floxy.data.ConnectShape
 import dev.floxy.data.FloxyPreferences
 import dev.floxy.data.Profile
@@ -72,6 +74,7 @@ internal fun FloxyScreen(
     disconnect: () -> Unit,
     chooseQr: (() -> Unit) -> Unit,
     takeQr: (() -> Unit) -> Unit,
+    chooseProfile: (() -> Unit) -> Unit,
 ) {
     val prefs by model.prefs.collectAsStateWithLifecycle()
     val profiles by model.profiles.collectAsStateWithLifecycle()
@@ -142,6 +145,7 @@ internal fun FloxyScreen(
                     submit = { model.importLink(it, close) },
                     chooseQr = { chooseQr(close) },
                     takeQr = { takeQr(close) },
+                    chooseProfile = { chooseProfile(close) },
                 )
             }
         }
@@ -159,11 +163,12 @@ private fun Home(
 ) {
     val connected = vpn as? VpnStatus.Connected
     val active = connected != null
+    val compact = prefs.compactHome
     val colors = MaterialTheme.colorScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
@@ -188,7 +193,7 @@ private fun Home(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = if (compact) 14.dp else 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -210,12 +215,13 @@ private fun Home(
                     }
                     Text(detail, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
                         maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(18.dp))
-                    PowerButton(prefs.connectShape, vpn, selected != null, busy, onPower)
+                    Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
+                    PowerButton(prefs.connectShape, compact, vpn, selected != null, busy, onPower)
                 }
             }
         }
-        if (prefs.showServer) item {
+        if (prefs.showTraffic && prefs.trafficFirst) trafficSection(connected?.traffic)
+        if (prefs.showServer) item(key = "server") {
             Surface(
                 onClick = onServers,
                 modifier = Modifier.fillMaxWidth(),
@@ -241,17 +247,20 @@ private fun Home(
                 }
             }
         }
-        if (prefs.showTraffic) item {
-            val traffic = connected?.traffic
-            val context = LocalContext.current
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Трафик за сеанс", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TrafficCell(Modifier.weight(1f), Icon.DOWN, "Получено",
-                        traffic?.let { Formatter.formatShortFileSize(context, it.received) })
-                    TrafficCell(Modifier.weight(1f), Icon.UP, "Отправлено",
-                        traffic?.let { Formatter.formatShortFileSize(context, it.sent) })
-                }
+        if (prefs.showTraffic && !prefs.trafficFirst) trafficSection(connected?.traffic)
+    }
+}
+
+private fun LazyListScope.trafficSection(traffic: Traffic?) {
+    item(key = "traffic") {
+        val context = LocalContext.current
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Трафик за сеанс", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TrafficCell(Modifier.weight(1f), Icon.DOWN, "Получено",
+                    traffic?.let { Formatter.formatShortFileSize(context, it.received) })
+                TrafficCell(Modifier.weight(1f), Icon.UP, "Отправлено",
+                    traffic?.let { Formatter.formatShortFileSize(context, it.sent) })
             }
         }
     }
@@ -259,13 +268,19 @@ private fun Home(
 
 @Composable
 private fun PowerButton(
-    shape: ConnectShape, status: VpnStatus, hasProfile: Boolean, busy: Boolean, onClick: () -> Unit,
+    shape: ConnectShape, compact: Boolean, status: VpnStatus, hasProfile: Boolean, busy: Boolean, onClick: () -> Unit,
 ) {
     val active = status is VpnStatus.Connected
     val connecting = status is VpnStatus.Connecting
     val stopping = status == VpnStatus.Disconnecting
     val wide = shape == ConnectShape.PILL
-    val size by animateDpAsState(if (wide) 204.dp else 132.dp, spring(), label = "buttonWidth")
+    val width = when {
+        wide && compact -> 172.dp
+        wide -> 204.dp
+        compact -> 112.dp
+        else -> 132.dp
+    }
+    val size by animateDpAsState(width, spring(), label = "buttonWidth")
     val corner by animateDpAsState(
         when (shape) {
             ConnectShape.SQUIRCLE -> if (active) 46.dp else 37.dp
@@ -287,7 +302,7 @@ private fun PowerButton(
             Button(
                 onClick = onClick,
                 enabled = !stopping && (!busy || connecting || active),
-                modifier = Modifier.width(size).heightIn(min = if (wide) 70.dp else size),
+                modifier = Modifier.width(size).heightIn(min = if (wide) (if (compact) 58.dp else 70.dp) else size),
                 shape = radius,
                 contentPadding = PaddingValues(11.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
