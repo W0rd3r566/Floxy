@@ -21,13 +21,19 @@ cat > "$work/server.json" <<'CONFIG'
     "listen":"127.0.0.1", "port":18888, "protocol":"vless",
     "settings":{"clients":[{"id":"3c49675a-9bd0-4f09-8884-67bdde23af35"}], "decryption":"none"}
   }],
-  "outbounds": [{"protocol":"freedom", "settings":{
-    "redirect":"127.0.0.1:28888",
-    "finalRules":[
-      {"action":"allow","network":"tcp","ip":["127.0.0.1/32"],"port":"28888"},
-      {"action":"block"}
-    ]
-  }}]
+  "outbounds": [
+    {"protocol":"blackhole","tag":"drop"},
+    {"protocol":"freedom","tag":"fixture","settings":{
+      "redirect":"127.0.0.1:28888",
+      "finalRules":[
+        {"action":"allow","network":"tcp","ip":["127.0.0.1/32"],"port":"28888"},
+        {"action":"block"}
+      ]
+    }}
+  ],
+  "routing":{"rules":[{
+    "type":"field", "network":"tcp", "ip":["198.51.100.77/32"], "port":"28888", "outboundTag":"fixture"
+  }]}
 }
 CONFIG
 printf 'Floxy VLESS test passed\n' > "$work/floxy"

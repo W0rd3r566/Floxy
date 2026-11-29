@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,15 +48,17 @@ class TunnelSmokeTest {
             assertNotNull("The server must respond through VLESS", response)
             assertTrue(response.orEmpty().startsWith("HTTP/1.0 200"))
             assertTrue(response.orEmpty().contains("Floxy VLESS test passed"))
-            withTimeout(12_000) {
+            val counted = withTimeoutOrNull(12_000) {
                 FloxyVpnService.status.first {
                     it is VpnStatus.Connected && it.traffic?.let { traffic ->
                         traffic.received > 0 && traffic.sent > 0
                     } == true
                 }
             }
+            assertNotNull("Tunnel counters must report both directions", counted)
             FloxyVpnService.requestDisconnect(activity)
-            withTimeout(12_000) { FloxyVpnService.status.first { it == VpnStatus.Idle } }
+            val stopped = withTimeoutOrNull(12_000) { FloxyVpnService.status.first { it == VpnStatus.Idle } }
+            assertNotNull("VPN must stop after disconnect", stopped)
             assertNull("The test IP is unreachable after disconnect", request())
         } finally {
             if (FloxyVpnService.status.value != VpnStatus.Idle) {

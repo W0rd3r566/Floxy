@@ -40,4 +40,20 @@ class XrayConfigTest {
         assertEquals(Traffic(received = 6_000_000_000, sent = 19), trafficFromMetrics(metrics))
         assertNull(trafficFromMetrics(JSONObject()))
     }
+    @Test
+    fun chunkedMetricsFinishAtTheLastChunkWithoutWaitingForSocketClose() {
+        val body = """{"stats":{"inbound":{"floxy-tun":{"downlink":120,"uplink":50}}}}"""
+        val chunks = body.chunked(20).joinToString("") { chunk ->
+            "${chunk.length.toString(16)}\r\n$chunk\r\n"
+        }
+        val response = ("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +
+            chunks + "0\r\n\r\n").toByteArray()
+        val stream = object : java.io.ByteArrayInputStream(response) {
+            override fun read(): Int = super.read().also { check(it != -1) }
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int =
+                super.read(bytes, offset, length).also { check(it != -1) }
+        }
+        assertEquals(Traffic(received = 120, sent = 50), readMetricsResponse(stream))
+    }
+
 }

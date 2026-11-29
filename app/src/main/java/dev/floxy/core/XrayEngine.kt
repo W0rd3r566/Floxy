@@ -67,15 +67,10 @@ internal class XrayEngine : TunnelEngine {
                     socket.connect(LocalSocketAddress(file.absolutePath, LocalSocketAddress.Namespace.FILESYSTEM))
                     socket.soTimeout = 1_000
                     socket.outputStream.write(
-                        "GET /debug/vars HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+                        "GET /debug/vars HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
                             .toByteArray(Charsets.US_ASCII),
                     )
-                    val reader = socket.inputStream.bufferedReader()
-                    check(reader.readLine().orEmpty().contains(" 200 "))
-                    while (reader.readLine()?.isNotEmpty() == true) {
-                        // Skip HTTP headers before the JSON body.
-                    }
-                    trafficFromMetrics(JSONObject(reader.readText()))
+                    readMetricsResponse(socket.inputStream)
                 }
             }.getOrNull()
         }
