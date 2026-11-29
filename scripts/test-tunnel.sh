@@ -40,4 +40,13 @@ if ! kill -0 "$server" "$http" 2>/dev/null; then
     cat "$work/xray.log" "$work/http.log"
     exit 1
 fi
-./gradlew :app:connectedDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb logcat -c
+adb shell am instrument -w -e class dev.floxy.vpn.TunnelSmokeTest \
+    dev.floxy.android.test/androidx.test.runner.AndroidJUnitRunner | tee "$work/runner.log"
+if ! grep -Fq 'OK (1 test)' "$work/runner.log"; then
+    adb logcat -d -s 'AndroidRuntime:E' 'TestRunner:I' 'FloxySmoke:I'
+    cat "$work/http.log" "$work/xray.log"
+    exit 1
+fi
