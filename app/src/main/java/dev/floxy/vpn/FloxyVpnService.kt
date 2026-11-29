@@ -13,12 +13,14 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.floxy.FloxyApp
 import dev.floxy.MainActivity
 import dev.floxy.R
 import dev.floxy.core.Traffic
+import dev.floxy.core.TrafficHistory
 import dev.floxy.core.TunnelEngine
 import dev.floxy.core.TunnelStart
 import dev.floxy.core.VPN_DNS
@@ -43,7 +45,12 @@ import kotlinx.coroutines.withContext
 internal sealed interface VpnStatus {
     data object Idle : VpnStatus
     data class Connecting(val profileId: String) : VpnStatus
-    data class Connected(val profileId: String, val name: String, val traffic: Traffic?) : VpnStatus
+    data class Connected(
+        val profileId: String,
+        val name: String,
+        val traffic: Traffic?,
+        val rates: List<Traffic> = emptyList(),
+    ) : VpnStatus
     data object Disconnecting : VpnStatus
     data class Failed(val reason: String) : VpnStatus
 }
@@ -108,9 +115,11 @@ class FloxyVpnService : VpnService() {
                 updateStatus(VpnStatus.Connected(id, profile.name, null))
                 notifications.notify(NOTIFICATION, notification("VPN подключён"))
 
+                val history = TrafficHistory()
                 while (true) {
                     val traffic = engine.traffic()
-                    updateStatus(VpnStatus.Connected(id, profile.name, traffic))
+                    val rates = history.sample(traffic, SystemClock.elapsedRealtime())
+                    updateStatus(VpnStatus.Connected(id, profile.name, traffic, rates))
                     delay(2_000)
                 }
             } catch (cancelled: CancellationException) {

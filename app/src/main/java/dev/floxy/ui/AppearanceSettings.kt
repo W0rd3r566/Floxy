@@ -32,6 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.floxy.FloxyViewModel
 import dev.floxy.data.Accent
@@ -57,12 +60,32 @@ internal fun AppearanceSettings(prefs: FloxyPreferences, model: FloxyViewModel) 
                 it.theme == prefs.theme && it.accent == prefs.accent &&
                     it.corners == prefs.corners && it.button == prefs.connectShape
             }
-            Choices(
-                "Стиль", preset, listOf(
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val styles = listOf(
                     AppearancePreset.FLOXY to "Floxy", AppearancePreset.OCEAN to "Океан",
                     AppearancePreset.GRAPHITE to "Графит",
-                ),
-            ) { value -> model.change { appearance(value) } }
+                )
+                for ((style, name) in styles) {
+                    val selected = style == preset
+                    val colors = MaterialTheme.colorScheme
+                    Surface(
+                        onClick = { model.change { appearance(style) } },
+                        modifier = Modifier.weight(1f).semantics { this.selected = selected },
+                        shape = MaterialTheme.shapes.medium,
+                        color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+                        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ColorSample(style.accent.swatch())
+                            Text(name, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
         }
         SettingsSection("Тема и цвета") {
             Choices("Режим", prefs.theme, ThemeMode.entries.map { it to it.displayName() }) { value ->
@@ -119,7 +142,7 @@ internal fun AppearanceSettings(prefs: FloxyPreferences, model: FloxyViewModel) 
                     ConnectShape.PILL to "Капсула", ConnectShape.FLOWER to "Цветок",
                 ),
             ) { value -> model.change { connectShape(value) } }
-            Text("Размер · ${buttonSize.value.roundToInt()} dp", style = MaterialTheme.typography.labelLarge)
+            Text("Размер", style = MaterialTheme.typography.labelLarge)
             Slider(
                 state = buttonSize,
                 onValueChange = { buttonSize.value = it },

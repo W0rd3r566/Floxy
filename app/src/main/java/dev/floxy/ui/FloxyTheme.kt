@@ -62,6 +62,10 @@ internal fun FloxyTheme(prefs: FloxyPreferences, content: @Composable () -> Unit
         }
     }
     val palette = prefs.accent.colors()
+    val chartAccent = when (prefs.accent) {
+        Accent.BLUE, Accent.TEAL -> if (dark) Color(0xffe5b3ef) else Color(0xff824595)
+        else -> if (dark) Color(0xff83ddcb) else Color(0xff006a60)
+    }
     val baseColors = when {
         prefs.accent == Accent.DYNAMIC && Build.VERSION.SDK_INT >= 31 ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -127,6 +131,8 @@ internal fun FloxyTheme(prefs: FloxyPreferences, content: @Composable () -> Unit
             onSecondary = readableOn(primary),
             secondaryContainer = secondary,
             onSecondaryContainer = readableOn(secondary),
+            tertiary = chartAccent,
+            onTertiary = readableOn(chartAccent),
         )
     } else {
         baseColors

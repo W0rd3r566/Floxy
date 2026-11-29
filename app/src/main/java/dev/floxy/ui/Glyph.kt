@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-internal enum class Icon { POWER, SERVERS, SETTINGS, PLUS, MORE, LEFT, RIGHT, DOWN, UP, QR, CAMERA, CHECK, STAR, PALETTE, ROUTE, REFRESH }
+internal enum class Icon { DASHBOARD, POWER, SERVERS, SETTINGS, PLUS, MORE, LEFT, RIGHT, DOWN, UP, QR, CAMERA, CHECK, STAR, PALETTE, ROUTE, REFRESH }
 
 @Composable
 internal fun Glyph(icon: Icon, size: Dp = 24.dp, color: Color = LocalContentColor.current) {
@@ -26,6 +26,14 @@ internal fun Glyph(icon: Icon, size: Dp = 24.dp, color: Color = LocalContentColo
             fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
                 drawLine(color, Offset(x1, y1), Offset(x2, y2), 1.8f, StrokeCap.Round)
             when (icon) {
+                Icon.DASHBOARD -> {
+                    drawRoundRect(color, Offset(3f, 4f), Size(18f, 16f), CornerRadius(3f), style = stroke)
+                    line(6f, 13f, 9f, 13f)
+                    line(9f, 13f, 11f, 9f)
+                    line(11f, 9f, 14f, 15f)
+                    line(14f, 15f, 16f, 12f)
+                    line(16f, 12f, 18f, 12f)
+                }
                 Icon.POWER -> {
                     drawArc(color, -47f, 274f, false, Offset(4f, 4f), Size(16f, 16f), style = stroke)
                     line(12f, 2f, 12f, 11f)

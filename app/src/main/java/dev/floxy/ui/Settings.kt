@@ -2,7 +2,6 @@ package dev.floxy.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,9 +53,8 @@ import dev.floxy.data.AppRouting
 import dev.floxy.data.FloxyPreferences
 import dev.floxy.data.ThemeMode
 import dev.floxy.updates.ReleaseCheck
-import dev.floxy.vpn.VpnStatus
 
-private enum class SettingsPage {
+internal enum class SettingsPage {
     APPEARANCE, HOME, ROUTING, SUBSCRIPTIONS, UPDATES;
 
     val title get() = when (this) {
@@ -73,36 +75,44 @@ private enum class SettingsPage {
 }
 
 @Composable
-internal fun Settings(prefs: FloxyPreferences, vpn: VpnStatus, apps: List<InstalledApp>?, model: FloxyViewModel) {
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
-    val current = page
-    BackHandler(current != null) { page = null }
-
+internal fun Settings(
+    current: SettingsPage?,
+    prefs: FloxyPreferences,
+    vpnActive: Boolean,
+    apps: List<InstalledApp>?,
+    model: FloxyViewModel,
+    open: (SettingsPage) -> Unit,
+) {
     key(current) {
         when (current) {
-            SettingsPage.ROUTING -> RoutingSettings(prefs, vpn, apps, model) { page = null }
+            SettingsPage.ROUTING -> RoutingSettings(prefs, vpnActive, apps, model)
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(20.dp, 10.dp, 20.dp, 20.dp),
+                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (current == null) {
-                    item { ScreenTitle("Настройки") }
-                    for (destination in SettingsPage.entries) {
-                        item(key = destination.name) {
-                            val summary = when (destination) {
-                                SettingsPage.APPEARANCE -> "${prefs.theme.displayName()} · ${prefs.accent.displayName()}"
-                                SettingsPage.HOME -> if (prefs.compactHome) "Компактный макет" else "Блоки и плотность"
-                                SettingsPage.ROUTING -> prefs.routing.displayName()
-                                SettingsPage.SUBSCRIPTIONS ->
-                                    if (prefs.automaticRefresh) "Автообновление включено" else "Обновление вручную"
-                                SettingsPage.UPDATES -> "Floxy ${BuildConfig.VERSION_NAME}"
+                    val groups = listOf(
+                        listOf(SettingsPage.APPEARANCE, SettingsPage.HOME),
+                        listOf(SettingsPage.ROUTING, SettingsPage.SUBSCRIPTIONS),
+                        listOf(SettingsPage.UPDATES),
+                    )
+                    for (group in groups) item(group.first().name) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for ((index, destination) in group.withIndex()) {
+                                val summary = when (destination) {
+                                    SettingsPage.APPEARANCE -> "${prefs.theme.displayName()} · ${prefs.accent.displayName()}"
+                                    SettingsPage.HOME -> if (prefs.compactHome) "Компактный макет" else "Блоки и плотность"
+                                    SettingsPage.ROUTING -> prefs.routing.displayName()
+                                    SettingsPage.SUBSCRIPTIONS ->
+                                        if (prefs.automaticRefresh) "Автообновление включено" else "Обновление вручную"
+                                    SettingsPage.UPDATES -> "Floxy ${BuildConfig.VERSION_NAME}"
+                                }
+                                SettingsDestination(destination, summary, index, group.size) { open(destination) }
                             }
-                            SettingsDestination(destination, summary) { page = destination }
                         }
                     }
                 } else {
-                    item { SettingsHeader(current.title) { page = null } }
                     when (current) {
                         SettingsPage.APPEARANCE -> item { AppearanceSettings(prefs, model) }
                         SettingsPage.HOME -> item { HomeSettings(prefs, model) }
@@ -128,39 +138,19 @@ internal fun Settings(prefs: FloxyPreferences, vpn: VpnStatus, apps: List<Instal
 }
 
 @Composable
-private fun SettingsDestination(page: SettingsPage, summary: String, open: () -> Unit) {
+private fun SettingsDestination(page: SettingsPage, summary: String, index: Int, count: Int, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = open, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = if (page == SettingsPage.APPEARANCE) colors.primaryContainer else colors.surfaceContainerLow,
-        contentColor = if (page == SettingsPage.APPEARANCE) colors.onPrimaryContainer else colors.onSurface,
-    ) {
-        Row(
-            Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+    SegmentedListItem(
+        onClick = open,
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        supportingContent = { Text(summary) },
+        leadingContent = {
             Surface(shape = CircleShape, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Glyph(page.icon, 22.dp) }
+                Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Glyph(page.icon, 21.dp) }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(page.title, style = MaterialTheme.typography.titleLarge)
-                Text(summary, style = MaterialTheme.typography.bodyMedium)
-            }
-            Glyph(Icon.RIGHT, 18.dp)
-        }
-    }
-}
-
-@Composable
-private fun SettingsHeader(title: String, back: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        IconButton(back, Modifier.semantics { contentDescription = "Назад" }) { Glyph(Icon.LEFT) }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
-    }
+        },
+        trailingContent = { Glyph(Icon.RIGHT, 18.dp) },
+    ) { Text(page.title) }
 }
 
 @Composable
@@ -199,7 +189,7 @@ private fun HomeSettings(prefs: FloxyPreferences, model: FloxyViewModel) {
 
 @Composable
 private fun RoutingSettings(
-    prefs: FloxyPreferences, vpn: VpnStatus, apps: List<InstalledApp>?, model: FloxyViewModel, back: () -> Unit,
+    prefs: FloxyPreferences, vpnActive: Boolean, apps: List<InstalledApp>?, model: FloxyViewModel,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var onlySelected by rememberSaveable { mutableStateOf(false) }
@@ -207,16 +197,15 @@ private fun RoutingSettings(
     LaunchedEffect(routingApps) { if (routingApps) model.loadApps() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp, 10.dp, 20.dp, 20.dp),
+        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item { SettingsHeader(SettingsPage.ROUTING.title, back) }
         item {
             SettingsSection("Приложения через VPN") {
                 Choices("Режим", prefs.routing, AppRouting.entries.map { it to it.displayName() }) { value ->
                     model.change { routing(value) }
                 }
-                if (vpn is VpnStatus.Connected || vpn is VpnStatus.Connecting) {
+                if (vpnActive) {
                     Text("Изменения вступят в силу при следующем подключении.", style = MaterialTheme.typography.bodySmall)
                 }
                 if (routingApps) {
@@ -343,10 +332,11 @@ internal fun <T> Choices(title: String, selected: T?, options: List<Pair<T, Stri
 @Composable
 internal fun Toggle(title: String, enabled: Boolean, action: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = action),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(title, Modifier.weight(1f).padding(end = 10.dp), style = MaterialTheme.typography.bodyLarge)
-        Switch(enabled, action)
+        Switch(enabled, onCheckedChange = null)
     }
 }

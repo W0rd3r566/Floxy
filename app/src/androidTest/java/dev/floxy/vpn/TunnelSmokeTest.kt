@@ -28,6 +28,22 @@ import org.junit.Test
 
 class TunnelSmokeTest {
     @Test
+    fun opensTheImportSheetFromTheDashboard() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext
+        val activity = instrumentation.startActivitySync(
+            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        try {
+            awaitText("Скорость")
+            clickText("Импорт профиля")
+            awaitText("Импортировать")
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @Test
     fun opensAppearanceSettingsAndSavesAStyle() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as FloxyApp
@@ -103,12 +119,13 @@ class TunnelSmokeTest {
             assertTrue(response.orEmpty().contains("Floxy VLESS test passed"))
             val counted = withTimeoutOrNull(12_000) {
                 FloxyVpnService.status.first {
-                    it is VpnStatus.Connected && it.traffic?.let { traffic ->
+                    it is VpnStatus.Connected && it.rates.isNotEmpty() && it.traffic?.let { traffic ->
                         traffic.received > 0 && traffic.sent > 0
                     } == true
                 }
             }
-            assertNotNull("Tunnel counters must report both directions", counted)
+            assertNotNull("Tunnel counters must report both directions and produce a rate", counted)
+            awaitText("Подключено")
             FloxyVpnService.requestDisconnect(activity)
             val stopped = withTimeoutOrNull(12_000) { FloxyVpnService.status.first { it == VpnStatus.Idle } }
             assertNotNull("VPN must stop after disconnect", stopped)
@@ -137,24 +154,30 @@ class TunnelSmokeTest {
         }
     }
 
-    private suspend fun clickText(label: String) {
+    private suspend fun clickText(label: String) = awaitText(label, click = true)
+
+    private suspend fun awaitText(label: String, click: Boolean = false) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         val clicked = withTimeoutOrNull(10_000) {
             var done = false
             while (!done) {
                 var node = findText(automation.rootInActiveWindow, label)
-                while (node != null && !node.isClickable) node = node.parent
-                done = node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                if (click) {
+                    while (node != null && !node.isClickable) node = node.parent
+                    done = node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                } else {
+                    done = node != null
+                }
                 if (!done) delay(100)
             }
             true
         }
-        assertTrue("Could not open $label", clicked == true)
+        assertTrue("Could not find or activate $label", clicked == true)
     }
 
     private fun findText(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
         if (node == null) return null
-        if (node.text?.lineSequence()?.any { it == label } == true) return node
+        if (node.text?.lineSequence()?.any { it == label } == true || node.contentDescription?.toString() == label) return node
         for (index in 0 until node.childCount) {
             val result = findText(node.getChild(index), label)
             if (result != null) return result
