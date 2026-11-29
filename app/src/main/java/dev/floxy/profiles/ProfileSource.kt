@@ -3,7 +3,6 @@ package dev.floxy.profiles
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.URLDecoder
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,7 +29,7 @@ internal fun unwrapProfileInput(input: String): String {
     val payload = if (source.startsWith(prefix, ignoreCase = true)) {
         val value = source.substring(prefix.length)
         if ("://" in value) value else {
-            runCatching { URLDecoder.decode(value.replace("+", "%2B"), Charsets.UTF_8.name()) }
+            runCatching { decodeUrlPart(value) }
                 .getOrElse { throw UnsupportedProfile() }
         }
     } else {
@@ -48,7 +47,13 @@ private val schemeAliases = mapOf(
 )
 
 internal fun normalizeProfileSource(input: String): String {
-    val source = cleanProfileText(input)
+    val text = cleanProfileText(input)
+    val source = if (text.startsWith("[") || text.startsWith("{") || "://" in text) {
+        text
+    } else {
+        val decoded = decodeBase64Text(text)?.let(::cleanProfileText)
+        decoded?.takeIf { it.startsWith("[") || it.startsWith("{") || "://" in it } ?: text
+    }
     if (source.startsWith("[")) {
         val document = JSONArray(source)
         val outbounds = JSONArray()
@@ -71,6 +76,12 @@ internal fun normalizeProfileSource(input: String): String {
     return source.lineSequence().joinToString("\n") { line ->
         val value = line.trim()
         val scheme = value.substringBefore("://", "").lowercase()
-        schemeAliases[scheme]?.let { it + value.substring(scheme.length) } ?: value
+        val canonical = schemeAliases[scheme] ?: scheme
+        when (canonical) {
+            "socks" -> normalizeSocksLink(canonical + value.substring(scheme.length))
+            "vmess" -> normalizeVmessLink(canonical + value.substring(scheme.length))
+            "vless", "ss", "trojan", "hysteria2", "hy2" -> canonical + value.substring(scheme.length)
+            else -> value
+        }
     }
 }

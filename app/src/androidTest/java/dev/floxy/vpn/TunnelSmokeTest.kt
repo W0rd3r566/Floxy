@@ -32,7 +32,7 @@ class TunnelSmokeTest {
             Base64.NO_WRAP,
         )
         val profiles = app.profiles.import(listOf(
-            "vless://3c49675a-9bd0-4f09-8884-67bdde23af35@192.0.2.10:443?encryption=none",
+            "vless://3c49675a-9bd0-4f09-8884-67bdde23af35@192.0.2.10:443?encryption=none&security=tls&sni=example.test",
             "vmess://$vmess",
             "trojan://fixture@192.0.2.10:443?security=tls&sni=example.test",
             "ss://YWVzLTI1Ni1nY206Zml4dHVyZQ@192.0.2.10:8388",
