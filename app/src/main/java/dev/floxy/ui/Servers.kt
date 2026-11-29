@@ -236,7 +236,13 @@ private fun SubscriptionRow(subscription: Subscription, count: Int, working: Boo
 
 @Composable
 internal fun ImportDialog(
-    working: Boolean, dismiss: () -> Unit, submit: (String) -> Unit, chooseQr: () -> Unit, takeQr: () -> Unit,
+    working: Boolean,
+    error: String?,
+    clearError: () -> Unit,
+    dismiss: () -> Unit,
+    submit: (String) -> Unit,
+    chooseQr: () -> Unit,
+    takeQr: () -> Unit,
 ) {
     var value by remember { mutableStateOf("") }
     AlertDialog(
@@ -245,8 +251,10 @@ internal fun ImportDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
-                    value, { value = it },
+                    value, { value = it; clearError() },
                     modifier = Modifier.fillMaxWidth(),
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
                     label = { Text("Ссылка или подписка") },
                     minLines = 2,
                     maxLines = 4,

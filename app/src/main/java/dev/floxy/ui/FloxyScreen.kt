@@ -78,6 +78,7 @@ internal fun FloxyScreen(
     val subscriptions by model.subscriptions.collectAsStateWithLifecycle()
     val vpn by model.vpn.collectAsStateWithLifecycle()
     val working by model.working.collectAsStateWithLifecycle()
+    val importError by model.importError.collectAsStateWithLifecycle()
     val latency by model.latency.collectAsStateWithLifecycle()
     val apps by model.installedApps.collectAsStateWithLifecycle()
     val selected = profiles.firstOrNull { it.id == prefs.selectedProfile } ?: profiles.firstOrNull()
@@ -129,9 +130,14 @@ internal fun FloxyScreen(
                 }
             }
             if (importing) {
-                val close = { importing = false }
+                val close = {
+                    model.clearImportError()
+                    importing = false
+                }
                 ImportDialog(
                     working = working,
+                    error = importError,
+                    clearError = model::clearImportError,
                     dismiss = close,
                     submit = { model.importLink(it, close) },
                     chooseQr = { chooseQr(close) },

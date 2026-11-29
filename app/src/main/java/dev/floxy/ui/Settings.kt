@@ -1,5 +1,6 @@
 package dev.floxy.ui
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ internal fun Settings(prefs: FloxyPreferences, vpn: VpnStatus, apps: List<Instal
                         Accent.TEAL to "Бирюзовый", Accent.ROSE to "Розовый", Accent.AMBER to "Янтарный",
                     )
                     for ((option, label) in accents) {
+                        if (option == Accent.DYNAMIC && Build.VERSION.SDK_INT < 31) continue
                         FilterChip(
                             selected = prefs.accent == option,
                             onClick = { model.change { accent(option) } },

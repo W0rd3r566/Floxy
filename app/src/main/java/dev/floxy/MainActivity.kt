@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import dev.floxy.ui.FloxyScreen
 import dev.floxy.vpn.FloxyVpnService
 import java.io.File
@@ -82,7 +83,7 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             !prefs.getBoolean("notificationsAsked", false)
         ) {
-            prefs.edit().putBoolean("notificationsAsked", true).apply()
+            prefs.edit { putBoolean("notificationsAsked", true) }
             pendingProfile = id
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {

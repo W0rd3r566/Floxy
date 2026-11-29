@@ -44,6 +44,10 @@ internal class FloxyViewModel(application: Application) : AndroidViewModel(appli
 
     private val _working = MutableStateFlow(false)
     val working = _working.asStateFlow()
+    private val _importError = MutableStateFlow<String?>(null)
+    val importError = _importError.asStateFlow()
+
+    fun clearImportError() { _importError.value = null }
     private val _latency = MutableStateFlow<Map<String, Latency>>(emptyMap())
     val latency = _latency.asStateFlow()
     private val _apps = MutableStateFlow<List<InstalledApp>?>(null)
@@ -69,11 +73,14 @@ internal class FloxyViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
-    private fun importProfile(finished: () -> Unit, source: suspend () -> String) = work {
-        val imported = repo.import(source())
-        preferences.select(imported.first().id)
-        message("Импортировано профилей: ${imported.size}")
-        finished()
+    private fun importProfile(finished: () -> Unit, source: suspend () -> String) {
+        clearImportError()
+        work(onError = { _importError.value = it }) {
+            val imported = repo.import(source())
+            preferences.select(imported.first().id)
+            message("Импортировано профилей: ${imported.size}")
+            finished()
+        }
     }
 
     fun refresh(subscription: Subscription) = work {
@@ -133,7 +140,7 @@ internal class FloxyViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
-    private fun work(block: suspend () -> Unit) {
+    private fun work(onError: (String) -> Unit = ::message, block: suspend () -> Unit) {
         if (_working.value) return
         _working.value = true
         viewModelScope.launch {
@@ -142,13 +149,13 @@ internal class FloxyViewModel(application: Application) : AndroidViewModel(appli
             } catch (error: CancellationException) {
                 throw error
             } catch (_: UnreadableQr) {
-                message("На изображении не найден читаемый QR-код")
+                onError("На изображении не найден читаемый QR-код")
             } catch (_: UnsupportedProfile) {
-                message("Не найдено поддерживаемых профилей. Проверь формат ссылки или подписки.")
+                onError("Не найдено поддерживаемых профилей. Проверь формат ссылки или подписки.")
             } catch (_: IOException) {
-                message("Не удалось получить данные. Проверь сеть и повтори.")
+                onError("Не удалось получить данные. Проверь сеть и повтори.")
             } catch (_: Exception) {
-                message("Не удалось выполнить действие")
+                onError("Не удалось выполнить действие")
             } finally {
                 _working.value = false
             }
